@@ -45,8 +45,8 @@ export const ContributionBox = ({ project }: { project: IProject }) => {
     );
   }
 
-  // Internal fundraiser (has goal)
-  if (project.requiredAmount) {
+  // HRAT fundraiser, embedded on the donate page
+  if (project.hratSlug) {
     return (
       <Link
         className={buttonVariants({
@@ -54,7 +54,7 @@ export const ContributionBox = ({ project }: { project: IProject }) => {
           size: "lg",
           className: "h-12 rounded-full px-6 shadow-lg shadow-primary/40",
         })}
-        href={`/donate/${project.slug}?amount=10000`}
+        href={`/donate/${project.slug}`}
       >
         <span className="text-xl px-8 py-2">Աջակցել հիմա</span>
       </Link>

@@ -11,75 +11,39 @@ import {
   InputGroup,
   Label,
   ListBox,
-  Modal,
-  Separator,
   Skeleton,
   Spinner,
   Tabs,
   TextField,
-  useOverlayState,
 } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import Link from "next/link";
 import {
   CreditCard,
-  TrendingUp,
   Mail,
   User as UserIcon,
-  Trash2,
   Receipt,
   CheckCircle,
   XCircle,
   LogOut,
 } from "lucide-react";
 
-import { Image } from "@/components/ui/Image";
 import { useAuth } from "@/src/hooks/useAuth";
 import { logout } from "@/src/services/userService";
 import { getUserContributor } from "@/src/helpers/getUserContributor";
 import { IContributor } from "@/src/models/contributor";
-import { IProjectPayment, IPaymentLog } from "@/src/models/getData";
-import getThumbUrl from "@/src/helpers/getThumbUrl";
+import { IPaymentLog } from "@/src/models/getData";
 import { formatCurrency } from "@/components/home/ProjectCard";
-import { IPaymentMethod } from "@/src/models/payment-method";
-import {
-  getUserPaymentMethods,
-  getPaymentMethodDisplayName,
-  getPaymentMethodDetails,
-  deletePaymentMethod,
-} from "@/src/helpers/paymentMethods";
 import { getUserPaymentHistory } from "@/src/helpers/getUserPaymentHistory";
-import { getUserSubscriptions } from "@/src/helpers/getUserSubscriptions";
 import { getGravatarUrl } from "@/src/services/userService";
 
 export default function MyProfile() {
   const { isLoading: authLoading } = useAuth("/login");
   const [user, setUser] = useState<any>(null);
-  const [subscriptions, setSubscriptions] = useState<IProjectPayment[]>([]);
-  const [paymentMethods, setPaymentMethods] = useState<IPaymentMethod[]>([]);
   const [paymentHistory, setPaymentHistory] = useState<IPaymentLog[]>([]);
   const [contributor, setContributor] = useState<IContributor | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
-  const [cancellingSubscription, setCancellingSubscription] = useState<
-    number | null
-  >(null);
-  const [subscriptionToCancel, setSubscriptionToCancel] =
-    useState<IProjectPayment | null>(null);
-  const cancelModal = useOverlayState();
-
-  // Payment method deletion states
-  const [deletingPaymentMethodId, setDeletingPaymentMethodId] = useState<
-    number | null
-  >(null);
-  const [methodToDelete, setMethodToDelete] = useState<IPaymentMethod | null>(
-    null,
-  );
-  const deleteModal = useOverlayState();
-  const [paymentMethodError, setPaymentMethodError] = useState<string | null>(
-    null,
-  );
-
   // Edit mode states
   const [isEditing, setIsEditing] = useState(false);
   const [editFormData, setEditFormData] = useState({
@@ -122,31 +86,6 @@ export default function MyProfile() {
         const contributorData = await getUserContributor(userData.email);
 
         setContributor(contributorData);
-      }
-
-      // Fetch user's subscriptions using new helper
-      try {
-        const userDocumentId = (userData as any).documentId;
-
-        if (userDocumentId) {
-          const subs = await getUserSubscriptions(userDocumentId);
-
-          setSubscriptions(subs);
-        } else {
-          setSubscriptions([]);
-        }
-      } catch (error) {
-        console.error("Error fetching subscriptions:", error);
-        setSubscriptions([]);
-      }
-
-      // Load payment methods
-      try {
-        const methods = await getUserPaymentMethods();
-
-        setPaymentMethods(methods);
-      } catch (error) {
-        console.error("Failed to load payment methods:", error);
       }
 
       setLoading(false);
@@ -277,89 +216,6 @@ export default function MyProfile() {
     }
   };
 
-  const handleDeletePaymentMethodClick = (paymentMethod: IPaymentMethod) => {
-    setMethodToDelete(paymentMethod);
-    deleteModal.open();
-  };
-
-  const handleDeletePaymentMethod = async () => {
-    if (!methodToDelete) return;
-
-    setDeletingPaymentMethodId(methodToDelete.id);
-    setPaymentMethodError(null);
-
-    try {
-      await deletePaymentMethod(methodToDelete.documentId);
-      setPaymentMethods((prev) =>
-        prev.filter((method) => method.id !== methodToDelete.id),
-      );
-      setMethodToDelete(null);
-      deleteModal.toggle();
-    } catch (err) {
-      setPaymentMethodError(
-        err instanceof Error ? err.message : "Վճարման եղանակը ջնջելու սխալ",
-      );
-    } finally {
-      setDeletingPaymentMethodId(null);
-    }
-  };
-
-  const handleCancelSubscriptionClick = (subscription: IProjectPayment) => {
-    setSubscriptionToCancel(subscription);
-    cancelModal.open();
-  };
-
-  const handleCancelSubscription = async () => {
-    if (!subscriptionToCancel) return;
-
-    setCancellingSubscription(subscriptionToCancel.id);
-
-    try {
-      const { getToken } = await import("@/src/services/userService");
-      const jwt = getToken();
-
-      // Security implemented: Backend validates user owns this subscription
-      // See: server/src/api/project-payment/controllers/project-payment.ts:53-83
-
-      // TODO: Log cancellation for audit purposes
-      // TODO: Handle refund logic if applicable
-      // TODO: Send notification to user about cancellation
-
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/project-payments/${subscriptionToCancel.documentId}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${jwt}`,
-            "Content-Type": "application/json",
-          },
-        },
-      );
-
-      if (response.ok) {
-        // Optimistic UI update - remove from local state
-        setSubscriptions((prev) =>
-          prev.filter((sub) => sub.id !== subscriptionToCancel.id),
-        );
-
-        // TODO: Show success notification
-        // toast.success("Բաժանորդագրությունը հաջողությամբ չեղարկվեց");
-      } else {
-        // TODO: Show error notification
-        // toast.error("Բաժանորդագրությունը չեղարկելու սխալ");
-        console.error("Failed to cancel subscription");
-      }
-    } catch (error) {
-      // TODO: Show error notification
-      // toast.error("Ցանցային սխալ");
-      console.error("Network error:", error);
-    } finally {
-      setCancellingSubscription(null);
-      setSubscriptionToCancel(null);
-      cancelModal.toggle();
-    }
-  };
-
   if (authLoading || loading) {
     return (
       <div className="container mx-auto flex flex-col gap-6">
@@ -377,8 +233,8 @@ export default function MyProfile() {
         </Card>
 
         {/* Stats Cards Skeleton */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[1, 2, 3].map((i) => (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {[1, 2].map((i) => (
             <Card key={i} className="p-4">
               <Card.Content>
                 <div className="flex items-center gap-3">
@@ -408,9 +264,6 @@ export default function MyProfile() {
   }
 
   // Calculate stats
-  const activeSubscriptionsCount = subscriptions.filter(
-    (s) => s.type === "recurring",
-  ).length;
   const totalDonated = paymentHistory
     .filter((log) => log.success)
     .reduce((sum, log) => sum + (log.amount || 0), 0);
@@ -456,25 +309,7 @@ export default function MyProfile() {
       </Card>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="p-4">
-          <Card.Content>
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 bg-primary-100 rounded-lg flex items-center justify-center shrink-0">
-                <TrendingUp className="w-6 h-6 text-primary-600" />
-              </div>
-              <div>
-                <p className="text-sm text-default-500">
-                  Ակտիվ բաժանորդագրություններ
-                </p>
-                <p className="text-2xl font-bold text-primary">
-                  {activeSubscriptionsCount}
-                </p>
-              </div>
-            </div>
-          </Card.Content>
-        </Card>
-
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card className="p-4">
           <Card.Content>
             <div className="flex items-center gap-3">
@@ -521,23 +356,6 @@ export default function MyProfile() {
               >
                 <Tabs.Tab
                   className="max-w-fit px-2 h-12 text-xs sm:text-sm data-[selected=true]:text-primary"
-                  id="subscriptions"
-                >
-                  <div className="flex items-center gap-1 sm:gap-2">
-                    <TrendingUp className="w-4 h-4" />
-                    <span className="whitespace-nowrap">
-                      Բաժանորդագրություններ
-                    </span>
-                    {activeSubscriptionsCount > 0 && (
-                      <Chip color="accent" size="sm" variant="soft">
-                        {activeSubscriptionsCount}
-                      </Chip>
-                    )}
-                  </div>
-                  <Tabs.Indicator />
-                </Tabs.Tab>
-                <Tabs.Tab
-                  className="max-w-fit px-2 h-12 text-xs sm:text-sm data-[selected=true]:text-primary"
                   id="payment-history"
                 >
                   <div className="flex items-center gap-1 sm:gap-2">
@@ -558,132 +376,8 @@ export default function MyProfile() {
                   </div>
                   <Tabs.Indicator />
                 </Tabs.Tab>
-                <Tabs.Tab
-                  className="max-w-fit px-2 h-12 text-xs sm:text-sm data-[selected=true]:text-primary"
-                  id="payment-methods"
-                >
-                  <div className="flex items-center gap-1 sm:gap-2">
-                    <CreditCard className="w-4 h-4" />
-                    <span className="whitespace-nowrap">Վճարման եղանակներ</span>
-                    {paymentMethods.length > 0 && (
-                      <Chip color="accent" size="sm" variant="soft">
-                        {paymentMethods.length}
-                      </Chip>
-                    )}
-                  </div>
-                  <Tabs.Indicator />
-                </Tabs.Tab>
               </Tabs.List>
             </Tabs.ListContainer>
-
-            {/* Subscriptions Tab - FIRST */}
-            <Tabs.Panel id="subscriptions">
-              <div className="py-4">
-                {subscriptions.length > 0 ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {subscriptions.map((subscription) => (
-                      <Card key={subscription.id} className="overflow-hidden">
-                        <Card.Content className="p-0">
-                          {/* Project Image */}
-                          {subscription.project?.image && (
-                            <Link
-                              href={`/project/${subscription.project.slug}`}
-                            >
-                              <Image
-                                alt={
-                                  subscription.project.image.alternativeText ||
-                                  subscription.project.name
-                                }
-                                className="w-full h-32 object-cover"
-                                height={128}
-                                src={getThumbUrl(
-                                  subscription.project.image,
-                                  400,
-                                )}
-                                width="100%"
-                              />
-                            </Link>
-                          )}
-
-                          {/* Card Content */}
-                          <div className="p-4 space-y-3">
-                            <div className="flex justify-between items-start">
-                              <Link
-                                href={`/project/${subscription.project?.slug}`}
-                              >
-                                <h3 className="text-lg font-semibold hover:text-primary transition-colors line-clamp-2">
-                                  {subscription.project?.name}
-                                </h3>
-                              </Link>
-                              <Chip
-                                color={
-                                  subscription.type === "recurring"
-                                    ? "success"
-                                    : "default"
-                                }
-                                size="sm"
-                                variant="soft"
-                              >
-                                {subscription.type === "recurring"
-                                  ? "Ամսական"
-                                  : "Միանգամյա"}
-                              </Chip>
-                            </div>
-
-                            <Separator />
-
-                            <div className="flex justify-between items-center">
-                              <span className="text-sm text-default-600">
-                                Գումար
-                              </span>
-                              <span className="text-lg font-bold text-primary">
-                                {formatCurrency(subscription.amount)}
-                              </span>
-                            </div>
-
-                            {subscription.type === "recurring" && (
-                              <Button
-                                fullWidth
-                                className="text-danger"
-                                isPending={
-                                  cancellingSubscription === subscription.id
-                                }
-                                size="sm"
-                                variant="ghost"
-                                onPress={() =>
-                                  handleCancelSubscriptionClick(subscription)
-                                }
-                              >
-                                {cancellingSubscription === subscription.id && (
-                                  <Spinner color="current" size="sm" />
-                                )}
-                                Չեղարկել բաժանորդագրությունը
-                              </Button>
-                            )}
-                          </div>
-                        </Card.Content>
-                      </Card>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-12">
-                    <TrendingUp className="w-16 h-16 mx-auto mb-4 text-default-300" />
-                    <h3 className="text-lg font-semibold mb-2">
-                      Բաժանորդագրություններ չկան
-                    </h3>
-                    <p className="text-default-500 mb-4">
-                      Դուք դեռ չունեք ակտիվ բաժանորդագրություններ
-                    </p>
-                    <Link
-                      className={buttonVariants({ variant: "secondary" })}
-                      href="/#projects"
-                    >
-                      Տեսնել նախագծերը
-                    </Link>
-                  </div>
-                )}
-              </div>
-            </Tabs.Panel>
 
             {/* Payment History Tab - SECOND */}
             <Tabs.Panel id="payment-history">
@@ -887,178 +581,9 @@ export default function MyProfile() {
                 </div>
               </div>
             </Tabs.Panel>
-
-            {/* Payment Methods Tab - FOURTH */}
-            <Tabs.Panel id="payment-methods">
-              <div className="py-4 space-y-4">
-                <div>
-                  <h3 className="text-lg font-semibold">
-                    Պահպանված վճարման եղանակներ
-                  </h3>
-                </div>
-
-                {paymentMethodError && (
-                  <div className="p-4 bg-danger-50 border border-danger-200 rounded-lg text-danger-600">
-                    {paymentMethodError}
-                  </div>
-                )}
-
-                {paymentMethods.length > 0 ? (
-                  <div className="space-y-3">
-                    {paymentMethods.map((method) => (
-                      <Card key={method.id} className="p-4">
-                        <Card.Content>
-                          <div className="flex flex-col gap-3">
-                            <div className="flex items-center gap-4">
-                              <div className="w-12 h-12 bg-primary-100 rounded-lg flex items-center justify-center">
-                                <CreditCard className="w-6 h-6 text-primary-600" />
-                              </div>
-                              <div className="flex-1">
-                                <h4 className="font-semibold text-lg">
-                                  {getPaymentMethodDisplayName(method)}
-                                </h4>
-                                <p className="text-sm text-default-500">
-                                  {getPaymentMethodDetails(method)}
-                                </p>
-                                <p className="text-xs text-default-400 mt-1">
-                                  Ավելացվել է՝{" "}
-                                  {new Date(
-                                    method.createdAt,
-                                  ).toLocaleDateString("hy-AM")}
-                                </p>
-                              </div>
-                            </div>
-                            <Button
-                              fullWidth
-                              className="border-danger text-danger hover:bg-danger hover:text-danger-foreground"
-                              isPending={deletingPaymentMethodId === method.id}
-                              size="sm"
-                              variant="outline"
-                              onPress={() =>
-                                handleDeletePaymentMethodClick(method)
-                              }
-                            >
-                              {deletingPaymentMethodId === method.id ? (
-                                <Spinner color="current" size="sm" />
-                              ) : (
-                                <Trash2 className="w-4 h-4 mr-2" />
-                              )}
-                              Հեռացնել
-                            </Button>
-                          </div>
-                        </Card.Content>
-                      </Card>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-12">
-                    <CreditCard className="w-16 h-16 mx-auto mb-4 text-default-300" />
-                    <h3 className="text-lg font-semibold mb-2">
-                      Վճարման եղանակներ չկան
-                    </h3>
-                  </div>
-                )}
-              </div>
-            </Tabs.Panel>
           </Tabs>
         </Card.Content>
       </Card>
-
-      {/* Confirmation Modal for Subscription Cancellation */}
-      <Modal state={cancelModal}>
-        <Modal.Backdrop>
-          <Modal.Container placement="center">
-            <Modal.Dialog>
-              {({ close }) => (
-                <>
-                  <Modal.CloseTrigger />
-                  <Modal.Header>
-                    <Modal.Heading>Բաժանորդագրության չեղարկում</Modal.Heading>
-                  </Modal.Header>
-                  <Modal.Body className="flex flex-col gap-3 text-foreground">
-                    <p>
-                      Դուք վստա՞հ եք, որ ցանկանում եք չեղարկել ձեր ամսական
-                      բաժանորդագրությունը՝
-                    </p>
-                    <p className="font-semibold text-primary">
-                      {subscriptionToCancel?.project?.name}
-                    </p>
-                  </Modal.Body>
-                  <Modal.Footer>
-                    <Button
-                      isDisabled={cancellingSubscription !== null}
-                      variant="ghost"
-                      onPress={close}
-                    >
-                      Չեղարկել
-                    </Button>
-                    <Button
-                      isPending={cancellingSubscription !== null}
-                      variant="danger"
-                      onPress={handleCancelSubscription}
-                    >
-                      {cancellingSubscription !== null && (
-                        <Spinner color="current" size="sm" />
-                      )}
-                      {cancellingSubscription !== null
-                        ? "Չեղարկվում է..."
-                        : "Հաստատել չեղարկումը"}
-                    </Button>
-                  </Modal.Footer>
-                </>
-              )}
-            </Modal.Dialog>
-          </Modal.Container>
-        </Modal.Backdrop>
-      </Modal>
-
-      {/* Delete Payment Method Confirmation Modal */}
-      <Modal state={deleteModal}>
-        <Modal.Backdrop>
-          <Modal.Container placement="center">
-            <Modal.Dialog>
-              {({ close }) => (
-                <>
-                  <Modal.CloseTrigger />
-                  <Modal.Header>
-                    <Modal.Heading>Վճարման եղանակի ջնջում</Modal.Heading>
-                  </Modal.Header>
-                  <Modal.Body className="flex flex-col gap-3 text-foreground">
-                    <p>
-                      Դուք վստա՞հ եք, որ ցանկանում եք ջնջել այս վճարման եղանակը՝
-                    </p>
-                    <p className="font-semibold text-primary">
-                      {methodToDelete &&
-                        getPaymentMethodDisplayName(methodToDelete)}
-                    </p>
-                  </Modal.Body>
-                  <Modal.Footer>
-                    <Button
-                      isDisabled={deletingPaymentMethodId !== null}
-                      variant="ghost"
-                      onPress={close}
-                    >
-                      Չեղարկել
-                    </Button>
-                    <Button
-                      isPending={deletingPaymentMethodId !== null}
-                      variant="danger"
-                      onPress={handleDeletePaymentMethod}
-                    >
-                      {deletingPaymentMethodId !== null && (
-                        <Spinner color="current" size="sm" />
-                      )}
-                      {deletingPaymentMethodId !== null
-                        ? "Ջնջվում է..."
-                        : "Ջնջել"}
-                    </Button>
-                  </Modal.Footer>
-                </>
-              )}
-            </Modal.Dialog>
-          </Modal.Container>
-        </Modal.Backdrop>
-      </Modal>
     </div>
   );
 }

@@ -16,16 +16,4 @@ export default factories.createCoreController('api::project.project', ({ strapi 
 
     return { data };
   },
-
-  async getDonorCount(ctx) {
-    const { documentId } = ctx.params;
-
-    const count = await strapi.service('api::project.project').getDonorCount(documentId);
-
-    if (count === null) {
-      return ctx.notFound('Project not found');
-    }
-
-    return { data: count };
-  },
 }));

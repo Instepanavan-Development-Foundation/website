@@ -8,6 +8,7 @@ export interface IProject {
   requiredAmount: number | null;
   defaultContact: string;
   fundraisingURL: string;
+  hratSlug: string | null;
   events: string | TrustedHTML;
   name: string;
   description: string;

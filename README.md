@@ -2,13 +2,13 @@
 
 Donation website for Instepanavan Development Foundation.
 
-**Stack:** Next.js 15 + Strapi 5 + PostgreSQL 17 + Ameriabank
+**Stack:** Next.js 15 + Strapi 5 + PostgreSQL 17 + HRAT
 
 ## External Integrations
 
 | Service | Purpose |
 |---|---|
-| **Ameriabank** | Payment gateway for one-time and recurring donations |
+| **HRAT** | Donations (one-time and monthly fundraisers), embedded on the donate page |
 | **Telegram** | Bot for content management and publishing notifications |
 | **Facebook** | Social sharing and page links |
 | **LinkedIn** | Social sharing and profile links |
@@ -26,44 +26,15 @@ cd server && npm install && npm run dev
 cd client && npm install && npm run dev
 ```
 
-### Recurring Payments
+### Donations (HRAT)
 
-Recurring donations are charged by Strapi's built-in cron (registered in `server/queue/workflow.ts`)
-at 00:00 UTC (04:00 Armenia) on the 4th, 14th and 24th of each month. The task processes
-due project-payments sequentially in-process via `/api/payment/do-recurring-payment`,
-using an admin token it mints for `RECURRING_PAYMENTS_ADMIN_USER_ID` (set in `server/.env`).
+Donations are taken by [HRAT](https://hrat.am): each project's `hratSlug` names an HRAT
+fundraiser, and `/donate/[slug]` embeds its checkout (`NEXT_PUBLIC_HRAT_CHECKOUT_URL` in
+`client/.env`). HRAT charges monthly donations itself; there is no cron on our side.
 
-**Known limitation:** the cron is an in-memory timer. If Strapi is down at fire time
-(e.g. a deploy at 00:00 UTC on a scheduled date) or restarts mid-run, the missed payments
-wait for the next scheduled date. No double charge is possible; trigger manually if needed.
-See `server/src/api/payment/PAYMENT.md` → "Run State".
-
-**Trigger manually:**
-```bash
-# Process all recurring payments now (requires an admin bearer token).
-# Optionally pass {"projectDocumentId": "..."} to limit it to one project.
-curl -X POST http://localhost:1337/api/payment/trigger-all-payments \
-  -H 'Content-Type: application/json' \
-  -H 'Authorization: Bearer YOUR_ADMIN_TOKEN' \
-  -d '{}'
-```
-
-**Or process individual payment directly:**
-```bash
-# Process single recurring payment (requires an admin bearer token)
-curl -X POST http://localhost:1337/api/payment/do-recurring-payment \
-  -H 'Content-Type: application/json' \
-  -H 'Authorization: Bearer YOUR_ADMIN_TOKEN' \
-  -d '{"projectPaymentId": "PAYMENT_ID"}'
-```
-
-**Note:** These endpoints require a real Strapi admin session token, not a static
-API key — log into `/admin`, grab your session's bearer token from a Network tab
-request, and use that as `YOUR_ADMIN_TOKEN`. The recurring-payments cron mints its
-own token the same way for a dedicated admin account (`RECURRING_PAYMENTS_ADMIN_USER_ID`
-in `server/.env`). See the `trigger-recurring-payment` Claude skill for the full steps.
-
-See [PAYMENT.md](server/src/api/payment/PAYMENT.md) for full payment system documentation.
+The funding bars (`/api/projects/:documentId/funding`) add HRAT's captured transactions,
+read with `HRAT_SECRET_KEY` in `server/.env` (server-side only), to the Ameriabank history
+kept read-only in `payment_logs`.
 
 ### Restore Production Data Locally
 

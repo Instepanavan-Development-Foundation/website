@@ -73,6 +73,9 @@
     "fundraisingURL": {
       "type": "string"
     },
+    "hratSlug": {
+      "type": "string"
+    },
     "slider": {
       "type": "component",
       "repeatable": false,

@@ -4,12 +4,14 @@
 
 import { factories } from '@strapi/strapi';
 
+import { getHratFunding } from '../../../helpers/hrat';
+
 export default factories.createCoreService('api::project.project', ({ strapi }) => ({
   async getProjectFunding(projectDocumentId: string) {
     // Get the project to ensure it exists
     const project = await strapi.documents('api::project.project').findFirst({
       filters: { documentId: projectDocumentId },
-      fields: ['donationType', 'requiredAmount'],
+      fields: ['donationType', 'requiredAmount', 'hratSlug'],
     });
 
     if (!project) {
@@ -64,6 +66,24 @@ export default factories.createCoreService('api::project.project', ({ strapi }) 
       }
     });
 
+    // Donations made through HRAT, on top of the Ameriabank history in payment_logs
+    if (project.hratSlug) {
+      try {
+        const hrat = await getHratFunding(project.hratSlug);
+        if (hrat?.isRecurring) {
+          allTimeRecurring.amount += hrat.allTime.amount;
+          allTimeRecurring.count += hrat.allTime.count;
+          currentMonthRecurring.amount += hrat.currentMonth.amount;
+          currentMonthRecurring.count += hrat.currentMonth.count;
+        } else if (hrat) {
+          totalOneTime.amount += hrat.allTime.amount;
+          totalOneTime.count += hrat.allTime.count;
+        }
+      } catch (error) {
+        strapi.log.warn(`HRAT funding for project ${projectDocumentId} unavailable: ${error.message}`);
+      }
+    }
+
     return {
       donationType: project.donationType,
       requiredAmount: project.requiredAmount || 0,
@@ -76,55 +96,5 @@ export default factories.createCoreService('api::project.project', ({ strapi }) 
         recurring: allTimeRecurring,
       },
     };
-  },
-
-  async getDonorCount(projectDocumentId: string) {
-    // Get the project to ensure it exists
-    const project = await strapi.documents('api::project.project').findFirst({
-      filters: { documentId: projectDocumentId },
-    });
-
-    if (!project) {
-      return null;
-    }
-
-    // Get all successful payment logs for one-time donations to this project
-    const donationPaymentLogs = await strapi.documents('api::payment-log.payment-log').findMany({
-      filters: {
-        success: true,
-        donation: {
-          project: {
-            documentId: projectDocumentId,
-          },
-        },
-      },
-      populate: ['donation'],
-    });
-
-    // Get all successful payment logs for recurring payments to this project
-    const recurringPaymentLogs = await strapi.documents('api::payment-log.payment-log').findMany({
-      filters: {
-        success: true,
-        projectDocumentId: projectDocumentId,
-      } as any,
-      fields: ['userDocumentId'],
-    });
-
-    // Count unique donors by tracking unique users
-    const uniqueDonors = new Set();
-
-    // Count one-time donations (each is a unique donor)
-    donationPaymentLogs.forEach((log) => {
-      if (log.donation) {
-        uniqueDonors.add(`donation-${log.donation.id}`);
-      }
-    });
-
-    // Count recurring payments by unique user
-    recurringPaymentLogs.forEach((log) => {
-      uniqueDonors.add(`user-${log.userDocumentId}`);
-    });
-
-    return uniqueDonors.size;
   },
 }));

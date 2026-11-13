@@ -75,14 +75,7 @@ const Login = () => {
       setToken(data.jwt);
       window.dispatchEvent(new CustomEvent("loginStateChanged"));
 
-      // OTP path: add proceed=1 so the donation page auto-submits payment
-      if (returnUrl) {
-        const separator = returnUrl.includes("?") ? "&" : "?";
-
-        router.replace(`${returnUrl}${separator}proceed=1`);
-      } else {
-        router.replace("/");
-      }
+      router.replace(returnUrl || "/");
     } catch {
       setError("Սերվերի սխալ");
     } finally {

@@ -8,13 +8,5 @@ export default {
         auth: false,
       },
     },
-    {
-      method: 'GET',
-      path: '/projects/:documentId/donor-count',
-      handler: 'project.getDonorCount',
-      config: {
-        auth: false,
-      },
-    },
   ],
 };
