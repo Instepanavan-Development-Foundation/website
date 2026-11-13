@@ -3,16 +3,16 @@ export default ({ env }) => ({
     config: {
       provider: "@strapi/provider-email-nodemailer",
       providerOptions: {
-        host: "smtp.resend.com",
-        port: 465,
-        secure: true,
+        host: env("SMTP_HOST", "smtp.gmail.com"),
+        port: env.int("SMTP_PORT", 465),
+        secure: env.int("SMTP_PORT", 465) === 465,
         auth: {
-          user: "resend",
-          pass: env("RESEND_API_KEY"),
+          user: env("SMTP_USERNAME"),
+          pass: env("SMTP_PASSWORD"),
         },
       },
       settings: {
-        defaultFrom: "no-reply@instepanavan.am",
+        defaultFrom: env("SMTP_FROM", "no-reply@instepanavan.am"),
         defaultReplyTo: "info@instepanavan.am",
       },
     },
