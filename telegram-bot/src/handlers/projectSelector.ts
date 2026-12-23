@@ -4,6 +4,7 @@ import { Session, sessionStore } from "../state/sessionStore";
 import { showDraft } from "./draftReviewer";
 import { generateDraft } from "../services/gptService";
 import { friendlyError } from "../utils/friendlyError";
+import { safeSend, safeEdit } from "../utils/safeSend";
 
 export async function showProjectKeyboard(
   ctx: Context,
@@ -69,10 +70,14 @@ export async function handleProjectSelection(ctx: Context): Promise<void> {
       session.availableProjects.find((p) => p.documentId === projectId) ?? null;
   }
 
-  // Re-generate draft with project context now that we know the project
+  await generateSessionDraft(ctx, chatId, session);
+}
+
+// Generate the draft with the project context, using session.selectedProject
+async function generateSessionDraft(ctx: Context, chatId: number, session: Session): Promise<void> {
   session.phase = "processing";
 
-  const processingMsg = await ctx.api.sendMessage(chatId, "Generating draft...");
+  const processingMsgId = await safeSend(ctx, chatId, "Generating draft...");
 
   try {
     const draft = await generateDraft(
@@ -95,22 +100,19 @@ export async function handleProjectSelection(ctx: Context): Promise<void> {
         : { documentId: "", fullName: name, isNew: true, contributionText: text, isFeatured };
     });
 
-    await ctx.api.deleteMessage(chatId, processingMsg.message_id);
+    if (processingMsgId !== null) await ctx.api.deleteMessage(chatId, processingMsgId);
     await showDraft(ctx, chatId, session);
   } catch (err) {
     logger.error({ err }, "Draft generation error:");
     session.phase = "failed";
     session.retryAction = "draft_after_project";
     const RETRY_KEYBOARD = new InlineKeyboard().text("🔄 Retry", "action:retry");
-    await ctx.api.editMessageText(chatId, processingMsg.message_id, friendlyError(err), {
-      reply_markup: RETRY_KEYBOARD,
-    });
+    await safeEdit(ctx, chatId, processingMsgId, friendlyError(err), RETRY_KEYBOARD);
   }
 }
 
 export async function retryDraftAfterProject(ctx: Context, chatId: number): Promise<void> {
   const session = sessionStore.get(chatId);
   if (!session || session.retryAction !== "draft_after_project") return;
-  session.phase = "selecting_project";
-  await handleProjectSelection(ctx);
+  await generateSessionDraft(ctx, chatId, session);
 }

@@ -19,10 +19,25 @@ export interface Project {
   isMain?: boolean;
 }
 
+// What arrived since the last summary reply
+export interface MediaBatch {
+  photos: number;
+  voices: number;
+  texts: number;
+  skipped: number;
+  failed: number;
+}
+
+export function emptyBatch(): MediaBatch {
+  return { photos: 0, voices: 0, texts: 0, skipped: 0, failed: 0 };
+}
+
 export interface Session {
   phase: Phase;
   voiceBuffers: Buffer[];
   imageBuffers: Buffer[];
+  photosReceived: number; // including skipped and failed ones
+  batch: MediaBatch;
   transcripts: string[];
   textInputs: string[];
   draftText: string;
@@ -44,6 +59,8 @@ function createSession(): Session {
     phase: "idle",
     voiceBuffers: [],
     imageBuffers: [],
+    photosReceived: 0,
+    batch: emptyBatch(),
     transcripts: [],
     textInputs: [],
     draftText: "",

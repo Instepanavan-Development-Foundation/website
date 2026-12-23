@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { Bot, Context } from "grammy";
+import { autoRetry } from "@grammyjs/auto-retry";
 import { config } from "./config";
 import { logger } from "./logger";
 import { handleVoice, handlePhoto, retryProcessing } from "./handlers/mediaCollector";
@@ -8,6 +9,14 @@ import { handleAction } from "./handlers/draftReviewer";
 import { handleText } from "./handlers/editHandler";
 
 const bot = new Bot(config.telegramBotToken);
+
+// On 429, wait for retry_after and try again. Other errors are thrown as before.
+bot.api.config.use(autoRetry({
+  maxRetryAttempts: 3,
+  maxDelaySeconds: 60,
+  rethrowInternalServerErrors: true,
+  rethrowHttpErrors: true,
+}));
 
 // Request logging middleware
 bot.use(async (ctx, next) => {
@@ -71,7 +80,11 @@ bot.callbackQuery(/^action:/, async (ctx) => {
     await ctx.answerCallbackQuery();
     const { sessionStore } = await import("./state/sessionStore");
     const session = sessionStore.get(chatId);
-    if (!session) return;
+    if (!session?.retryAction) {
+      await ctx.reply("This post has expired. Please send the photos and text again.");
+      return;
+    }
+    if (session.phase !== "failed") return; // already retried
     if (session.retryAction === "processing") await retryProcessing(ctx, chatId);
     else if (session.retryAction === "draft_after_project") await retryDraftAfterProject(ctx, chatId);
     return;
@@ -104,7 +117,8 @@ bot.on("message:text", async (ctx) => {
 });
 
 bot.catch((err) => {
-  logger.error({ err }, "Bot error");
+  // Log only the cause: err.ctx contains the bot token
+  logger.error({ err: err.error }, "Bot error");
 });
 
 async function logAllowedChats(): Promise<void> {

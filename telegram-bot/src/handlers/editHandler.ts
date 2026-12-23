@@ -86,9 +86,9 @@ export async function handleText(ctx: Context): Promise<void> {
 
   const existingSession = sessionStore.get(chatId);
 
-  // Accept text as initial content input (no session yet, or idle)
-  if (!existingSession || existingSession.phase === "idle") {
-    await handleTextAsInput(ctx, chatId, text, true);
+  // Accept text as initial content input (no session yet, idle, or the last post failed)
+  if (!existingSession || ["idle", "failed"].includes(existingSession.phase)) {
+    await handleTextAsInput(ctx, chatId, text);
     return;
   }
 
@@ -96,7 +96,7 @@ export async function handleText(ctx: Context): Promise<void> {
 
   // Add text to ongoing media collection
   if (session.phase === "collecting") {
-    await handleTextAsInput(ctx, chatId, text, false);
+    await handleTextAsInput(ctx, chatId, text);
     return;
   }
 

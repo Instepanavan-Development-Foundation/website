@@ -11,6 +11,8 @@ export function friendlyError(err: unknown): string {
   const message = e.message ?? e.error?.message ?? "";
 
   // Gemini (check before generic 429 handler)
+  if (status === 402 || message.includes("prepayment credits are depleted"))
+    return "⚠️ The Gemini account is out of credit. Top it up at https://aistudio.google.com/billing, then press Retry.";
   if (status === 503 || (status === 429 && message.includes("generativelanguage")))
     return "⚠️ Gemini is overloaded right now. Please try again in a moment.";
   if (status === 400 && message.includes("API key not valid"))
