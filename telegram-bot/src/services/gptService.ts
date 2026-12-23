@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { config } from "../config";
+import { GEMINI_MODEL, THINKING_CONFIG, logUsage } from "./geminiModel";
 
 const genai = new GoogleGenAI({ apiKey: config.googleApiKey });
 
@@ -79,14 +80,15 @@ export interface DraftResult {
 
 async function callGemini(contents: { role: "user" | "model"; parts: { text: string }[] }[]): Promise<string> {
   const response = await genai.models.generateContent({
-    model: "gemini-3-flash-preview",
+    model: GEMINI_MODEL,
     config: {
       systemInstruction: SYSTEM_PROMPT,
       responseMimeType: "application/json",
-      temperature: 0.7,
+      thinkingConfig: THINKING_CONFIG,
     },
     contents,
   });
+  logUsage("draft", response);
   return response.text?.trim() ?? "{}";
 }
 

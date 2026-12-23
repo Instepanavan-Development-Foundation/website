@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { config } from "../config";
+import { GEMINI_MODEL, THINKING_CONFIG, logUsage } from "./geminiModel";
 
 const genai = new GoogleGenAI({ apiKey: config.googleApiKey });
 
@@ -23,7 +24,8 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 2000): 
 export async function transcribeVoice(audioBuffer: Buffer): Promise<string> {
   return withRetry(async () => {
     const response = await genai.models.generateContent({
-      model: "gemini-3-flash-preview",
+      model: GEMINI_MODEL,
+      config: { thinkingConfig: THINKING_CONFIG },
       contents: [
         {
           parts: [
@@ -40,6 +42,7 @@ export async function transcribeVoice(audioBuffer: Buffer): Promise<string> {
         },
       ],
     });
+    logUsage("transcript", response);
     return response.text?.trim() ?? "";
   });
 }
