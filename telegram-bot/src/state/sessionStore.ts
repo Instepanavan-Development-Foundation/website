@@ -38,6 +38,7 @@ export interface Session {
   imageBuffers: Buffer[];
   photosReceived: number; // including skipped and failed ones
   batch: MediaBatch;
+  processedAt: number; // when processing last finished, in seconds like Telegram message dates
   transcripts: string[];
   textInputs: string[];
   draftText: string;
@@ -61,6 +62,7 @@ function createSession(): Session {
     imageBuffers: [],
     photosReceived: 0,
     batch: emptyBatch(),
+    processedAt: 0,
     transcripts: [],
     textInputs: [],
     draftText: "",

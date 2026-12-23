@@ -102,12 +102,14 @@ async function generateSessionDraft(ctx: Context, chatId: number, session: Sessi
 
     if (processingMsgId !== null) await ctx.api.deleteMessage(chatId, processingMsgId);
     await showDraft(ctx, chatId, session);
+    session.processedAt = Date.now() / 1000;
   } catch (err) {
     logger.error({ err }, "Draft generation error:");
     session.phase = "failed";
     session.retryAction = "draft_after_project";
     const RETRY_KEYBOARD = new InlineKeyboard().text("🔄 Retry", "action:retry");
     await safeEdit(ctx, chatId, processingMsgId, friendlyError(err), RETRY_KEYBOARD);
+    session.processedAt = Date.now() / 1000;
   }
 }
 

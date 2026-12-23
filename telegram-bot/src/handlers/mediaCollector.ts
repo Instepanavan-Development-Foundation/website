@@ -10,6 +10,8 @@ import { showProjectKeyboard } from "./projectSelector";
 
 const RETRY_KEYBOARD = new InlineKeyboard().text("🔄 Retry", "action:retry");
 const MAX_IMAGES = 10;
+// Photos arriving in these phases join the current post without starting processing
+const LATE_PHOTO_PHASES = ["awaiting_context", "processing", "selecting_project"];
 
 // New input after a failed post starts a new one
 function openSession(chatId: number): { session: Session; droppedNote: string } {
@@ -116,10 +118,17 @@ export async function handlePhoto(ctx: Context): Promise<void> {
   const chatId = ctx.chat?.id;
   if (!chatId) return;
 
-  const { session, droppedNote } = openSession(chatId);
+  // Updates are handled one at a time, so a photo sent while the draft was being generated
+  // gets here only after the draft (or the error) is shown. It still belongs to that post.
+  const current = sessionStore.get(chatId);
+  const sentWhileProcessing = current !== undefined
+    && ["reviewing_draft", "failed"].includes(current.phase)
+    && (ctx.message?.date ?? Infinity) <= current.processedAt;
 
-  // Also accept photos while waiting for context — user may send more images after the prompt
-  if (!["idle", "collecting", "awaiting_context"].includes(session.phase)) return;
+  const { session, droppedNote } = sentWhileProcessing ? { session: current, droppedNote: "" } : openSession(chatId);
+
+  const isLate = sentWhileProcessing || LATE_PHOTO_PHASES.includes(session.phase);
+  if (!isLate && !["idle", "collecting"].includes(session.phase)) return;
 
   const photos = ctx.message?.photo;
   const photo = photos?.[photos.length - 1];
@@ -143,16 +152,30 @@ export async function handlePhoto(ctx: Context): Promise<void> {
     }
   }
 
+  // The post can expire during the download
+  if (sessionStore.get(chatId) !== session) {
+    await safeSend(ctx, chatId, "This post has expired. Please send the photos and text again.");
+    return;
+  }
+
   if (isFirst) await safeSend(ctx, chatId, `${droppedNote}📸 Got it! Waiting a moment for more media...`);
 
-  if (session.phase === "awaiting_context") {
+  if (isLate) {
     sessionStore.setMediaTimer(chatId, () => void flushLatePhotos(ctx, chatId, session));
   } else {
     scheduleProcessing(ctx, chatId);
   }
 }
 
-// Summarize photos that arrived after the prompt for context, without starting processing
+// Send a waiting late-photo summary now, before a button press moves the post on
+export async function flushPendingPhotos(ctx: Context): Promise<void> {
+  const chatId = ctx.chat?.id;
+  const session = chatId ? sessionStore.get(chatId) : undefined;
+  if (!chatId || !session || session.phase === "collecting") return;
+  await flushLatePhotos(ctx, chatId, session);
+}
+
+// Summarize photos that arrived after collection ended, without starting processing
 async function flushLatePhotos(ctx: Context, chatId: number, session: Session): Promise<void> {
   sessionStore.clearMediaTimer(chatId);
   const summary = takeBatchSummary(session);

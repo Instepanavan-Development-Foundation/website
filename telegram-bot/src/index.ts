@@ -3,7 +3,7 @@ import { Bot, Context } from "grammy";
 import { autoRetry } from "@grammyjs/auto-retry";
 import { config } from "./config";
 import { logger } from "./logger";
-import { handleVoice, handlePhoto, retryProcessing } from "./handlers/mediaCollector";
+import { handleVoice, handlePhoto, retryProcessing, flushPendingPhotos } from "./handlers/mediaCollector";
 import { handleProjectSelection, retryDraftAfterProject } from "./handlers/projectSelector";
 import { handleAction } from "./handlers/draftReviewer";
 import { handleText } from "./handlers/editHandler";
@@ -69,11 +69,13 @@ bot.on("message:photo", async (ctx) => {
 
 bot.callbackQuery(/^proj:/, async (ctx) => {
   if (!isAllowed(ctx)) return;
+  await flushPendingPhotos(ctx);
   await handleProjectSelection(ctx);
 });
 
 bot.callbackQuery(/^action:/, async (ctx) => {
   if (!isAllowed(ctx)) return;
+  await flushPendingPhotos(ctx);
   if (ctx.callbackQuery.data === "action:retry") {
     const chatId = ctx.chat?.id;
     if (!chatId) { await ctx.answerCallbackQuery(); return; }
